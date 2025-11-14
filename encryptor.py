@@ -9,15 +9,18 @@ from cryptography.hazmat.backends import default_backend
 import os,mimetypes
 from pathlib import Path
 from fernet_encryptor import *
+
 from KeyGenerator import create_rsa_and_ecc_certificate,generate_diffie_hellman_shared_key,create_share_key_and_encrypt_file,create_ec_share_key
 from KeyGenratorByTinyEC import create_shared_key
 import kagglehub
 
 
 
-receiver_public_key_path=""
+
 secret_key_value =""
 selected_file_path = ""
+row_number = 0
+
 
 # Function to handle the selection change
 def receiver_dropdown_selection_changed(event):
@@ -65,8 +68,8 @@ def select_receiver_public_key():
             for header in pem_headers:
                 if header in content:
                     print(f"✓ File appears to be PEM format (found header: {header[:30]}...)")
-                    global receiver_public_key_path
-                    receiver_public_key_path = file_path
+                    #global receiver_public_key_path
+                    #receiver_public_key_path.set(file_path)
                     return True
 
             print("X File is NOT recognized as a PEM format (no valid header found).")
@@ -169,9 +172,14 @@ def select_file_for_encryption():
 
         print("File selected: ", file_path)
         selected_file_label = Label(root, text=f"{file_path}", bg='lightblue')
-        selected_file_label.grid(row=5, column=0, columnspan=2, padx=10, pady=10)
+        selected_file_label.grid(row=8, column=0, columnspan=2, padx=10, pady=10)
     else:
         print("No file selected.")
+
+def generate_private_public_key():
+    kgs,sender_keys = create_rsa_and_ecc_certificate('sender_certificates')
+    kgr, receiver_keys = create_rsa_and_ecc_certificate('receiver_certificates')
+    messagebox.showinfo('Success','Successfully generated Keys')
    
 def star_file_encryption_processing():
     global selected_file_path
@@ -181,14 +189,13 @@ def star_file_encryption_processing():
     create_share_key_and_encrypt_file(receiver_public_key_path,selected_file_path,secret_key)
 
 
-
-def start_Program():
+def design_user_interface():
     # create root window
 
     global  root
     root = Tk()
     root.title("Home Screen")
-    root.geometry("500x300")  # set window size width x height
+    root.geometry("500x500")  # set window size width x height
     root.configure(bg='lightblue')  # set background color
 
 
@@ -212,6 +219,7 @@ def start_Program():
     #app_title_lbl.grid(row=0, column=0, columnspan=2, padx=10, pady=10)
 
     # Frame of fixed size
+
     app_title_frame = tk.Frame(root, width=500, height=30,bg='lightblue')
     app_title_frame.grid(row=0, columnspan=2, padx=10, pady=10)
     # Label within the frame placed at center
@@ -219,15 +227,25 @@ def start_Program():
                       fg="green", font=("Arial", 14, "bold"))
     app_title_lbl.place(relx=0.5, rely=0.5, anchor=tk.CENTER)
 
+    # Certificate Creator Button
+    global row_number
+    row_number += 2
+    cert_create_btn = Button(root, text="Generate Certificate", font=("Arial", 12, "bold"), command=generate_private_public_key)
+    cert_create_btn.grid(row=row_number, column=0, columnspan=2, padx=10, pady=10)
 
+    # choose receiver public key
+    row_number += 1
     receiver_public_key_selector_btn = Button(root, text="Choose Receiver Public Key",font=("Arial", 12, "bold"), command=select_receiver_public_key)
-    receiver_public_key_selector_btn.grid(row=1, column=0, columnspan=2, padx=10, pady=10)
+    receiver_public_key_selector_btn.grid(row=row_number, column=0, columnspan=2, padx=10, pady=10)
     #receiver_public_key_selector_btn.place(relx=0.5, rely=0.5, anchor="center")
 
     global  receiver_public_key_path
-    receiver_public_key_path = "Not found "
-    receiver_public_key_lbl = tk.Label(root, text=receiver_public_key_path,bg='lightblue',fg="black")
-    receiver_public_key_lbl.grid(row=2, column=0, columnspan=2, padx=10, pady=10)
+
+
+    row_number += 1
+    receiver_public_key_path = " "
+    receiver_public_key_path_lbl = tk.Label(root, text=receiver_public_key_path,bg='lightblue',fg="black")
+    receiver_public_key_path_lbl.grid(row=row_number, column=0, columnspan=2, padx=10, pady=10)
     # receiver_public_key_lbl.place(relx=0.5, rely=0.5, anchor="center")
 
 
@@ -259,19 +277,23 @@ def start_Program():
 
 
     # adding input field
-    secret_key_label = Label(root, text="Secret Key:", bg='lightblue')
-    secret_key_label.grid(row=4, column=0)
+    row_number +=1
+    secret_key_label = Label(root, text="Secret Key:", bg='lightblue',font=("Arial", 13, "bold"))
+    secret_key_label.grid(row=row_number, column=0)
     global secret_key_value
-    secret_key_value = Entry(root,width=30)
-    secret_key_value.grid(row=5, column=0)
+    secret_key_value = Entry(root,width=30,font=("Arial", 13, "bold"))
+    row_number += 1
+    secret_key_value.grid(row=row_number, column=0)
 
-    #
+    # file selector button
+    row_number += 2
     file_selector_btn = Button(root, text="Choose File For Encryption", font=("Arial", 12, "bold"), command=select_file_for_encryption)
-    file_selector_btn.grid(row=7, column=0, columnspan=2, padx=10, pady=10)
+    file_selector_btn.grid(row=row_number, column=0, columnspan=2, padx=10, pady=10)
 
-
-    encryptor_btn = Button(root, text="Click to Encrypt File", font=("Arial", 12, "bold"), command=star_file_encryption_processing)
-    encryptor_btn.grid(row=8, column=0, columnspan=2, padx=10, pady=10)
+    # Encryption Button
+    row_number += 2
+    encryptor_btn = Button(root, text="Create Share Key and Compare", font=("Arial", 12, "bold"), command=star_file_encryption_processing)
+    encryptor_btn.grid(row=row_number, column=0, columnspan=2, padx=10, pady=10)
 
 
 
@@ -295,10 +317,8 @@ def start_Program():
 
 if __name__ == '__main__':
 
-
-    start_Program()
+    design_user_interface()
     #create_ec_share_key()
-
     # kgs,sender_keys = create_rsa_and_ecc_certificate('sender_certificates')
     # kgr, receiver_keys = create_rsa_and_ecc_certificate('receiver_certificates')
 

@@ -16,7 +16,7 @@ from dataexchanger.fernet_encryptor import output_file_path
 
 # --- 1. SETUP CONSTANTS ---
 # Use a highly secure, NIST-recommended elliptic curve
-CURVE = ec.SECP256R1 # ec.SECP384R1()
+CURVE = ec.SECP256R1 #  ec.SECP384R1()
 # Use a strong hash algorithm for the Key Derivation Function (HKDF)
 ALGORITHM = hashes.SHA256()
 # The desired length of the final symmetric key (32 bytes = 256 bits for AES-256)
@@ -88,6 +88,7 @@ class KeyGenerator:
         private_pem = self._serialize_private_key(private_key, password)
         print(f'ecc public key is {private_pem}')
         public_pem = self._serialize_public_key(public_key)
+
 
         key_info = {
             'private_key': private_key,
@@ -214,34 +215,19 @@ def create_rsa_and_ecc_certificate(folder_name):
     output_base_path = os.path.join(current_dir, folder_name)
     os.makedirs(output_base_path, exist_ok=True)
 
-    # Example 1: Generate RSA keys without password
-    #print("\n1. Generating RSA-2048 keys (no password)...")
-    # rsa_keys = kg.generate_rsa_keypair(2048)
-    # kg.save_keys_to_files(rsa_keys, output_base_path+"/"+"rsa_key")
-
-    # Example 2: Generate RSA keys with password
-    #print("\n2. Generating RSA-4096 keys (with password)...")
-    # rsa_encrypted = kg.generate_rsa_keypair(4096, "my_strong_password")
-    # kg.save_keys_to_files(rsa_encrypted,  output_base_path+"/"+"rsa_encrypted_key")
-
     # Example 3: Generate ECC keys
     print("\n3. Generating ECC keys (SECP256R1)...")
     # ecc_keys = kg.generate_ecc_keypair(ec.SECP256R1())
     # kg.save_keys_to_files(ecc_keys,  output_base_path+"/"+"ecc_key")
 
     # Example 4: Generate different ECC curves
-    print("\n4. Generating ECC keys (SECP384R1)...")
-    ecc_keys_384 = kg.generate_ecc_keypair(ec.SECP384R1())
+    print("\n4. Generating ECC keys (SECP256R1)...")
+    ecc_keys_384 = kg.generate_ecc_keypair(ec.SECP256R1())
     print('ec keys \n ',ecc_keys_384)
     kg.save_keys_to_files(ecc_keys_384,  output_base_path+"/"+"ecc_key_384")
 
 
     return kg, ecc_keys_384
-
-
-def get_sender_private_public_key(folder_name):
-    kg,sender_keys = create_rsa_and_ecc_certificate(folder_name)
-
 
 
 def load_sender_key_from_file(file_path, is_private=False, password=None):
@@ -277,8 +263,10 @@ def load_sender_key_from_file(file_path, is_private=False, password=None):
 
 def derive_symmetric_key(shared_key_material,aes_password:str):
     """
-    Stretches the raw ECDH shared secret into a strong, symmetric AES key
-    using the HKDF Key Derivation Function.
+    Stretches the raw ECDH shared secret into a strong, symmetric AES key using the HKDF Key Derivation Function.
+    HKDF (HMAC-based Key Derivation Function) is a cryptographic algorithm that derives one or more new keys from an initial keying material using the HMAC algorithm.
+    It is a two-phase "extract-then-expand" process that transforms a source of potentially weak or non-uniform keys into one or more high-quality, fixed-length pseudorandom
+     keys suitable for use in encryption and authentication. HKDF is standardized in RFC 5869 and is used in security protocols like TLS 1.3
     """
     # The salt and info parameters should ideally be unique to the transaction
     # but using 'None' and a fixed 'info' is sufficient for demonstration.
@@ -293,26 +281,9 @@ def derive_symmetric_key(shared_key_material,aes_password:str):
     return derived_key
 
 
-def derive_symmetric_key2(shared_key_material, info_purpose: bytes) -> bytes:
-    """
-    Stretches the raw ECDH shared secret into a strong, symmetric key
-    using HKDF. The 'info_purpose' parameter is critical for Key Separation.
-    """
-    derived_key = HKDF(
-        algorithm=ALGORITHM,
-        length=AES_KEY_LENGTH,
-        salt=None,
-        # Use a unique info string for each purpose (AES vs. HMAC)
-        info=info_purpose,
-    ).derive(shared_key_material)
-
-    return derived_key
-
-
 def encrypt_file_using_shared_key(file_path,shared_secret_key):
     """
         Encrypts a file using AES-256-GCM with the shared secret key.
-
         The output file format will be: [Nonce (12 bytes) | Ciphertext | Tag (16 bytes)]
         """
 
@@ -380,7 +351,7 @@ def create_share_key_and_encrypt_file(receiver_public_key_path,encryption_file_p
 
     # RECEIVER KEYS
     file_path = os.path.join(base_path, "receiver_certificates")
-    bob_private_key = load_sender_key_from_file(file_path + "/" + "ecc_key_384_private.pem",True)
+    receiver_private_key = load_sender_key_from_file(file_path + "/" + "ecc_key_384_private.pem",True)
     receiver_public_key = load_sender_key_from_file(file_path + "/" + "ecc_key_384_public.pem",False)
 
     print(f"RECEIVER's Curve: {CURVE.name} and public key: {receiver_public_key}")
@@ -407,7 +378,7 @@ def create_share_key_and_encrypt_file(receiver_public_key_path,encryption_file_p
 
     # RECEIVER uses his Private Key and SENDER's Public Key
     # This performs the same ECDH math, resulting in the same raw material.
-    receiver_shared_key_material = bob_private_key.exchange(ec.ECDH(), receiver_public_key)
+    receiver_shared_key_material = receiver_private_key.exchange(ec.ECDH(), sender_public_key)
 
     # RECEIVER runs the key material through the KDF
     receiver_symmetric_aes_key = derive_symmetric_key(receiver_shared_key_material,secret_key)
@@ -425,74 +396,64 @@ def create_share_key_and_encrypt_file(receiver_public_key_path,encryption_file_p
         print("FAILURE: Keys do not match. Check curve and key derivation function settings.")
 
 
-
 def create_ec_share_key(receiver_public_key_path,encryption_file_path,secret_key):
     print("\n1. Generating ECC shared key...")
 
-    # --- 2. KEY GENERATION (Prerequisite) ---
-
-    # Alice generates her key pair (Private key must remain secret!)
+    # --- 2. PRIVATE AND PUBLIC KEY GENERATION  (Prerequisite) ---
     base_path = os.getcwd()
+    #CURVE = ec.SECP256R1()
 
-    #CURVE = ec.SECP384R1()
-    # alice_private_key = ec.generate_private_key(CURVE)
-    # alice_public_key = alice_private_key.public_key()
+    #SENDER KEYS
     file_path =  os.path.join(base_path, "sender_certificates")
-    alice_private_key = load_sender_key_from_file(file_path+"/"+"ecc_key_384_private.pem",True)
-    alice_public_key = load_sender_key_from_file(file_path+"/"+"ecc_key_384_public.pem",False)
+    sender_private_key =  load_sender_key_from_file(file_path+"/"+"ecc_key_384_private.pem",True)
+    sender_public_key =  load_sender_key_from_file(file_path+"/"+"ecc_key_384_public.pem",False)
+    print(f"sender's Curve: {CURVE.name} and public key: {sender_public_key}")
 
-
-
-    print(f"Alice's Curve: {CURVE.name} and public key: {alice_public_key}")
-
-    # Bob generates his key pair
-    # bob_private_key = ec.generate_private_key(CURVE)
-    # bob_public_key = bob_private_key.public_key()
-
+    # RECEIVER KEYS
     file_path = os.path.join(base_path, "receiver_certificates")
-    bob_private_key = load_sender_key_from_file(file_path + "/" + "ecc_key_384_private.pem",True)
-    # file_path + "/" + "ecc_key_384_public.pem"
-    bob_public_key = load_sender_key_from_file(file_path + "/" + "ecc_key_384_public.pem",False)
+    receiver_private_key = load_sender_key_from_file(file_path + "/" + "ecc_key_384_private.pem",True)
+    receiver_public_key = load_sender_key_from_file(file_path + "/" + "ecc_key_384_public.pem",False)
 
-    print(f"Bob's Curve: {CURVE.name} and public key: {bob_public_key}")
+    print(f"RECEIVER's Curve: {CURVE.name} and public key: {receiver_public_key}")
 
-    # --- 3. ALICE'S CALCULATION ---
-    print("\n--- Alice calculates the shared secret key ---")
+    # --- 3. SENDER'S CALCULATION ---
+    print("\n--- Sender calculates the shared secret key ---")
 
-    # Alice uses her Private Key and Bob's Public Key
+    # Sender uses his Private Key and Receiver's Public Key
     # The exchange() method performs the core ECDH math.
-    alice_shared_key_material = alice_private_key.exchange(ec.ECDH(), bob_public_key)
+    sender_shared_key_material = sender_private_key.exchange(ec.ECDH(), receiver_public_key)
 
-    # Alice runs the key material through the KDF
-    alice_symmetric_aes_key = derive_symmetric_key(alice_shared_key_material,secret_key)
-    print(f"Alice's Derived AES Key (Hex): {alice_symmetric_aes_key.hex()}")
 
-    # encrypt file
-    encrypt_file_using_shared_key(encryption_file_path,alice_symmetric_aes_key)
+    # Sender runs the key material through the KDF
+    sender_symmetric_aes_key = derive_symmetric_key(sender_shared_key_material,secret_key)
+    print(f"Sender's Derived AES Key (Hex): {sender_symmetric_aes_key.hex()}")
 
-    # --- 4. BOB'S CALCULATION ---
+    # --- 4. RECEIVER'S CALCULATION ---
+    print("\n--- RECEIVER calculates the shared secret key ---")
 
-    print("\n--- Bob calculates the shared secret key ---")
-
-    # Bob uses his Private Key and Alice's Public Key
+    # RECEIVER uses his Private Key and SENDER's Public Key
     # This performs the same ECDH math, resulting in the same raw material.
-    bob_shared_key_material = bob_private_key.exchange(ec.ECDH(), alice_public_key)
+    receiver_shared_key_material = receiver_private_key.exchange(ec.ECDH(), receiver_public_key)
 
-    # Bob runs the key material through the KDF
-    bob_symmetric_aes_key = derive_symmetric_key(bob_shared_key_material,secret_key)
+    # RECEIVER runs the key material through the KDF
+    receiver_symmetric_aes_key = derive_symmetric_key(receiver_shared_key_material,secret_key)
 
-    print(f"Bob's Derived AES Key (Hex): {bob_symmetric_aes_key.hex()}")
+    print(f"RECEIVER's Derived AES Key (Hex): {receiver_symmetric_aes_key.hex()}")
 
     # --- 5. VERIFICATION ---
-
     print("\n--- Verification ---")
 
-    if alice_symmetric_aes_key == bob_symmetric_aes_key:
+    if sender_symmetric_aes_key == receiver_symmetric_aes_key:
         print("SUCCESS: The symmetric keys match!")
-        print(f"The shared secret key is: {bob_symmetric_aes_key.hex()}")
+        print(f"The shared secret key is: {receiver_symmetric_aes_key.hex()}")
+        messagebox.showinfo("Success",
+                            f"Successfully Match and Shared key is \n {sender_symmetric_aes_key.hex()}")
         # This key can now be used for AES encryption/decryption of the file
     else:
         print("FAILURE: Keys do not match. Check curve and key derivation function settings.")
+        messagebox.showinfo('Failed','Did not Match Shared Key')
+
+
 
 
 
